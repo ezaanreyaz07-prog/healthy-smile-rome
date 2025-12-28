@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: healthy-smile-db
+    environment:
+      POSTGRES_USER: healthysmile
+      POSTGRES_PASSWORD: change-this-password
+      POSTGRES_DB: healthysmile
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U healthysmile"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend-builder
+    container_name: healthy-smile-backend
+    environment:
+      DATABASE_URL: postgresql://healthysmile:change-this-password@postgres:5432/healthysmile?schema=public
+      PORT: 3001
+      NODE_ENV: production
+      FRONTEND_URL: http://localhost:3000
+      JWT_SECRET: change-this-secret-in-production
+      ADMIN_PASSWORD_HASH: $2a$10$rN8XKvVvZvVvZvVvZvVvZu
+      # Email (optional)
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      CLINIC_EMAIL: ${CLINIC_EMAIL:-info@healthysmileinrome.com}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "npx prisma migrate deploy && node dist/server.js"
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped
+
+  # Frontend (development only - use Vercel/Netlify for production)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: healthy-smile-frontend
+    ports:
+      - "3000:80"
+    environment:
+      VITE_API_URL: http://localhost:3001
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
